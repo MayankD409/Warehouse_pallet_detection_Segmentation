@@ -34,3 +34,7 @@ Thumbs.db
 optimized_models/
 trained_models/
 test_img.png
+
+# Test artifacts
+.pytest_cache/
+.coverage

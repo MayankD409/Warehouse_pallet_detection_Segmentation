@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
+"""Export the trained YOLO models to ONNX, then simplify (and optionally quantize) them.
+
+Writes into --output_dir:
+    best_detect.onnx   best_detect_simplified.onnx   best_detect_quantized.onnx (--quantize)
+    best_segment.onnx  best_segment_simplified.onnx  best_segment_quantized.onnx (--quantize)
+"""
 from ultralytics import YOLO
 import os
+import shutil
 import onnx
 import onnxsim
 import argparse
@@ -54,6 +61,24 @@ def optimize_onnx_model(onnx_model_path, output_dir, quantize=True):
     
     return optimized_path
 
+def onnx_output_path(output_dir, kind):
+    """Path of the exported ONNX model for `kind` ('detect' or 'segment').
+
+    Each model needs its own name: optimize_onnx_model names its outputs after this
+    file, in the same folder for both models.
+    """
+    return os.path.join(output_dir, f"best_{kind}.onnx")
+
+def export_to_onnx(model_path, onnx_path):
+    """Export YOLO weights to ONNX at `onnx_path`.
+
+    Ultralytics takes no output path: it writes the file next to the weights
+    (e.g. detect/best.onnx), so move it to the chosen name afterwards.
+    """
+    exported_path = YOLO(model_path).export(format="onnx", imgsz=640, opset=12, simplify=True)
+    shutil.move(exported_path, onnx_path)  # replaces an earlier export of the same name
+    return onnx_path
+
 def main():
     parser = argparse.ArgumentParser(description='ONNX Model Optimization')
     parser.add_argument('--detection_model', type=str, 
@@ -74,45 +99,25 @@ def main():
     # Create output directory if it doesn't exist
     os.makedirs(args.output_dir, exist_ok=True)
     
-    # Detection model
-    if os.path.exists(args.detection_model):
-        print(f"Loading detection model from: {args.detection_model}")
-        model_detect = YOLO(args.detection_model)
-        
+    models = [
+        ("detection", "detect", args.detection_model),
+        ("segmentation", "segment", args.segmentation_model),
+    ]
+    for name, kind, model_path in models:
+        if not os.path.exists(model_path):
+            print(f"Warning: {name.capitalize()} model not found at {model_path}")
+            continue
+
         # Export to ONNX if needed
-        detect_onnx_path = os.path.join(args.output_dir, "detection.onnx")
-        if args.skip_export and os.path.exists(detect_onnx_path):
-            print(f"Using existing ONNX detection model: {detect_onnx_path}")
+        onnx_path = onnx_output_path(args.output_dir, kind)
+        if args.skip_export and os.path.exists(onnx_path):
+            print(f"Using existing ONNX {name} model: {onnx_path}")
         else:
-            print("Exporting detection model to ONNX...")
-            detect_onnx_path = model_detect.export(format="onnx", imgsz=640, 
-                                                 opset=12, simplify=True, 
-                                                 output=detect_onnx_path)
-        
+            print(f"Exporting {name} model from {model_path} to ONNX...")
+            export_to_onnx(model_path, onnx_path)
+
         # Optimize the exported ONNX model
-        optimize_onnx_model(detect_onnx_path, args.output_dir, args.quantize)
-    else:
-        print(f"Warning: Detection model not found at {args.detection_model}")
-    
-    # Segmentation model
-    if os.path.exists(args.segmentation_model):
-        print(f"Loading segmentation model from: {args.segmentation_model}")
-        model_seg = YOLO(args.segmentation_model)
-        
-        # Export to ONNX if needed
-        seg_onnx_path = os.path.join(args.output_dir, "segmentation.onnx")
-        if args.skip_export and os.path.exists(seg_onnx_path):
-            print(f"Using existing ONNX segmentation model: {seg_onnx_path}")
-        else:
-            print("Exporting segmentation model to ONNX...")
-            seg_onnx_path = model_seg.export(format="onnx", imgsz=640, 
-                                           opset=12, simplify=True, 
-                                           output=seg_onnx_path)
-        
-        # Optimize the exported ONNX model
-        optimize_onnx_model(seg_onnx_path, args.output_dir, args.quantize)
-    else:
-        print(f"Warning: Segmentation model not found at {args.segmentation_model}")
+        optimize_onnx_model(onnx_path, args.output_dir, args.quantize)
 
 if __name__ == "__main__":
     main()

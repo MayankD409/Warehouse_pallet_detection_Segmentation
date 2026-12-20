@@ -1,5 +1,5 @@
-# Core dependencies for YOLO models
-ultralytics>=8.0.0
+# Core dependencies for YOLO models (8.3.0 is the first release that can load YOLO11 weights)
+ultralytics>=8.3.0
 torch>=2.0.0
 torchvision>=0.15.0
 
