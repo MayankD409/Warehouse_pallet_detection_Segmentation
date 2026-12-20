@@ -14,6 +14,8 @@ from rclpy.qos import QoSProfile, QoSReliabilityPolicy, QoSHistoryPolicy, QoSDur
 
 from ultralytics import YOLO
 
+from inference_utils import unletterbox_mask
+
 # Define class mappings based on test_yolo.py and test_yolo_seg.py results
 DETECTION_CLASS_MAP = {
     0: 'Ground',  # Class ID 0 is ground in detection model
@@ -232,9 +234,9 @@ class PalletInferenceNode(Node):
                         self.get_logger().info(f"    -> Skipped segmentation {j+1}: Low confidence ({score:.4f} < {self.segmentation_confidence_threshold})")
                         continue
                     
-                    # Convert the mask to a format usable by OpenCV
-                    mask_data = mask.cpu().numpy()
-                    mask_data = cv2.resize(mask_data, (image.shape[1], image.shape[0]))
+                    # Convert the mask to a format usable by OpenCV. It can come back in the
+                    # model's padded input frame, so undo the padding, not just the scale.
+                    mask_data = unletterbox_mask(mask.cpu().numpy(), image.shape)
                     mask_bool = mask_data > 0.25  # Use lower threshold for mask
                     
                     # Apply a semi-transparent overlay with color based on class

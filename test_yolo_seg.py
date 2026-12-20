@@ -3,6 +3,8 @@ from ultralytics import YOLO
 import cv2
 import numpy as np
 
+from inference_utils import unletterbox_mask
+
 # Use bag_image.png for testing
 image_name = "bag_image.png"
 print(f"Using test image: {image_name}")
@@ -78,10 +80,8 @@ for result in results:
             
             # Process mask
             if conf >= confidence_threshold:  # Apply confidence threshold
-                # Convert mask to numpy array
-                mask_array = mask.cpu().numpy()
-                # Resize mask to image size
-                mask_array = cv2.resize(mask_array, (image.shape[1], image.shape[0]))
+                # Map the mask from the model's padded input frame onto the image
+                mask_array = unletterbox_mask(mask.cpu().numpy(), image.shape)
                 # Convert to binary mask
                 mask_binary = (mask_array > 0.35).astype(np.uint8)  # Lower mask threshold too
                 

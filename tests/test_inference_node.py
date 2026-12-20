@@ -2,7 +2,12 @@
 
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
+
+torch = pytest.importorskip("torch")
+
+GROUND_CLASS_ID = 0
 
 
 @pytest.fixture
@@ -64,3 +69,44 @@ def test_segmentation_onnx_loads_as_segmentation_whatever_its_name(make_node, ti
     )
 
     assert node.segmentation_model.task == "segment"
+
+
+def segmentation_result(mask, box, class_id=GROUND_CLASS_ID, score=0.9):
+    """An ultralytics-style segmentation result holding one mask."""
+    boxes = torch.tensor([[*box, score, class_id]], dtype=torch.float32)
+    return SimpleNamespace(
+        masks=SimpleNamespace(data=torch.from_numpy(mask[None].astype(np.float32))),
+        boxes=SimpleNamespace(data=boxes, cls=boxes[:, 5]),
+    )
+
+
+def draw_ground(node, mask):
+    """Overlay one ground mask on a black 720x1280 frame, as the node publishes it."""
+    frame = np.zeros((720, 1280, 3), np.uint8)
+    return node.process_segmentation([segmentation_result(mask, (100, 400, 300, 700))], frame)
+
+
+# Ground fills rows 400-700 and columns 100-300 of a 720x1280 frame. The model sees the frame at
+# half scale with padding above and below it, so in the model's input frame the same region is
+# rows 200-350 plus the top padding, columns 50-150.
+@pytest.mark.parametrize(
+    "model_input_shape, top_padding",
+    [
+        ((640, 640), 140),  # fixed-size ONNX input: padded to a square
+        ((384, 640), 12),  # PyTorch input: padded to a multiple of 32
+    ],
+)
+def test_letterboxed_masks_are_drawn_where_the_object_is(make_node, yolo_calls, model_input_shape, top_padding):
+    node = make_node()
+    at_image_size = np.zeros((720, 1280), np.float32)
+    at_image_size[400:700, 100:300] = 1
+    letterboxed = np.zeros(model_input_shape, np.float32)
+    letterboxed[200 + top_padding : 350 + top_padding, 50:150] = 1
+
+    expected = draw_ground(node, at_image_size)
+    drawn = draw_ground(node, letterboxed)
+
+    tinted = expected[..., 0] > 0  # ground is drawn in blue (BGR); the summary text has no blue
+    assert tinted[405:695, 105:295].all()
+    assert not tinted[:395].any() and not tinted[706:].any() and not tinted[:, :95].any()
+    assert np.array_equal(drawn, expected)
