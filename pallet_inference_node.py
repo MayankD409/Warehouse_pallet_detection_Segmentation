@@ -70,9 +70,11 @@ class PalletInferenceNode(Node):
         
         # Initialize YOLO models
         if use_onnx:
+            # Pass the task for ONNX files: unlike a .pt checkpoint they may not record it, and
+            # ultralytics then guesses from the file name ("best_segment_fp16" reads as detect).
             if os.path.exists(onnx_detection_model_path):
                 self.get_logger().info(f"Loading optimized ONNX detection model from: {onnx_detection_model_path}")
-                self.detection_model = YOLO(onnx_detection_model_path)
+                self.detection_model = YOLO(onnx_detection_model_path, task='detect')
             else:
                 self.get_logger().warn(f"ONNX detection model not found at {onnx_detection_model_path}, falling back to PyTorch model")
                 self.get_logger().info(f"Loading detection model from: {detection_model_path}")
@@ -80,7 +82,7 @@ class PalletInferenceNode(Node):
             
             if os.path.exists(onnx_segmentation_model_path):
                 self.get_logger().info(f"Loading optimized ONNX segmentation model from: {onnx_segmentation_model_path}")
-                self.segmentation_model = YOLO(onnx_segmentation_model_path)
+                self.segmentation_model = YOLO(onnx_segmentation_model_path, task='segment')
             else:
                 self.get_logger().warn(f"ONNX segmentation model not found at {onnx_segmentation_model_path}, falling back to PyTorch model")
                 self.get_logger().info(f"Loading segmentation model from: {segmentation_model_path}")
