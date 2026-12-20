@@ -12,29 +12,37 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
+# Hold NumPy 1.x for every pip install below: ROS Humble's cv_bridge is built against it.
+# Without the constraint a later install pulls NumPy 2 (opencv-python 4.12+ requires it);
+# with it, pip picks versions that work with 1.24.3. It is passed to each install with -c
+# rather than set in PIP_CONSTRAINT, which would also reach pip's isolated build
+# environments and stay set in the running container.
+RUN echo 'numpy==1.24.3' > /etc/pip-constraints.txt
+
 # Fix NumPy version to avoid compatibility issues with ROS/CV Bridge
-RUN pip3 install --no-cache-dir 'numpy==1.24.3'
+RUN pip3 install --no-cache-dir -c /etc/pip-constraints.txt 'numpy==1.24.3'
 
 # Install PyTorch (CPU version)
-RUN pip3 install --no-cache-dir torch==2.0.1+cpu torchvision==0.15.2+cpu --extra-index-url https://download.pytorch.org/whl/cpu
+RUN pip3 install --no-cache-dir -c /etc/pip-constraints.txt torch==2.0.1+cpu torchvision==0.15.2+cpu --extra-index-url https://download.pytorch.org/whl/cpu
 
-# Install Ultralytics YOLO
-RUN pip3 install --no-cache-dir ultralytics>=8.0.0
+# Install Ultralytics YOLO (8.3.0 is the first release that can load YOLO11 weights).
+# Quote every version spec: unquoted, the shell reads ">=" as a redirect and drops the pin.
+RUN pip3 install --no-cache-dir -c /etc/pip-constraints.txt 'ultralytics>=8.3.0'
 
 # Install ONNX runtime (CPU version)
-RUN pip3 install --no-cache-dir onnx>=1.14.0 onnxruntime>=1.16.0 onnx-simplifier>=0.4.35
+RUN pip3 install --no-cache-dir -c /etc/pip-constraints.txt 'onnx>=1.14.0' 'onnxruntime>=1.16.0' 'onnx-simplifier>=0.4.35'
 
 # Install ROS2 Python dependencies
-RUN pip3 install --no-cache-dir opencv-python>=4.7.0 pyyaml>=6.0 matplotlib>=3.7.0 pillow>=9.4.0 tqdm>=4.65.0
+RUN pip3 install --no-cache-dir -c /etc/pip-constraints.txt 'opencv-python>=4.7.0' 'pyyaml>=6.0' 'matplotlib>=3.7.0' 'pillow>=9.4.0' 'tqdm>=4.65.0'
 
-# Verify numpy version and reinstall to force the correct version if needed
-RUN pip3 uninstall -y numpy && pip3 install --no-cache-dir 'numpy==1.24.3'
+# Fail the build, not the container, if NumPy moved or an import is broken
+RUN python3 -c "import cv2, numpy, onnxruntime, ultralytics; assert numpy.__version__ == '1.24.3', numpy.__version__"
 
 # Create app directory
 WORKDIR /app
 
 # Copy only the required files
-COPY pallet_inference_node.py /app/
+COPY pallet_inference_node.py inference_utils.py /app/
 COPY trained_models/ /app/trained_models/
 
 # Make Python script executable
