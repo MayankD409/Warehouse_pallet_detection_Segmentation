@@ -3,8 +3,17 @@
 No ROS imports here, so this module can be unit tested without a ROS install.
 """
 
+import os
+
 import cv2
 import numpy as np
+
+TRAINED_MODELS_URL = "https://drive.google.com/drive/folders/1Bp9AkuBKCHDWW3z7k4iamuitBH6I3whi?usp=sharing"
+DOWNLOAD_HINT = (
+    f"Download trained_models/ from {TRAINED_MODELS_URL} and put it in the repository "
+    "root (see 'Download the trained models' in the README), or pass --weights."
+)
+
 
 def unletterbox_mask(mask, image_shape):
     """Map a mask from the model's input frame back onto the original image.
@@ -39,3 +48,10 @@ def unletterbox_mask(mask, image_shape):
     left = round((mask_width - content_width) / 2 - 0.1)
     content = mask[top:top + content_height, left:left + content_width]
     return cv2.resize(content, (image_width, image_height), interpolation=cv2.INTER_LINEAR)
+
+
+def missing_file_message(path, description, hint):
+    """Return why `path` cannot be used, or None if it is an existing file."""
+    if os.path.isfile(path):
+        return None
+    return f"{description} not found: {path}\n  {hint}"

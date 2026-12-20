@@ -1,9 +1,13 @@
 """Unit tests for inference_utils.py."""
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 
-from inference_utils import unletterbox_mask
+from inference_utils import TRAINED_MODELS_URL, missing_file_message, unletterbox_mask
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def box_mask(shape, top, bottom, left, right):
@@ -74,3 +78,26 @@ def test_unletterbox_mask_inverts_the_ultralytics_letterbox(image_shape, auto):
     # Scaling down and back up softens the edges by about a pixel (IoU >= 0.986 here). A plain
     # resize that keeps the padding scores 0.54-0.75 on square frames and 0.93 on 16:9 ones.
     assert iou(restored, original[..., 0] > 0) > 0.97
+
+
+def test_missing_file_message_is_none_for_a_file_that_exists(tmp_path):
+    weights = tmp_path / "best.pt"
+    weights.write_text("weights")
+
+    assert missing_file_message(weights, "Detection weights", "Download them.") is None
+
+
+def test_missing_file_message_says_what_is_missing_and_what_to_do(tmp_path):
+    message = missing_file_message(tmp_path / "best.pt", "Detection weights", "Download them.")
+
+    assert "Detection weights" in message
+    assert str(tmp_path / "best.pt") in message
+    assert "Download them." in message
+
+
+def test_a_directory_does_not_count_as_the_file(tmp_path):
+    assert missing_file_message(tmp_path, "Input image", "Pass an image.") is not None
+
+
+def test_the_download_link_is_the_one_in_the_readme():
+    assert TRAINED_MODELS_URL in (REPO_ROOT / "README.md").read_text()

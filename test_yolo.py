@@ -1,66 +1,92 @@
+"""Run the detection model on one image and save the image with the boxes drawn on.
+
+Usage:
+    python3 test_yolo.py path/to/image.png [--weights path/to/best.pt]
+
+The weights default to trained_models/unoptimized/detect/best.pt, where the README
+puts the trained models download. The result goes to res_img/detection_<image name>.png.
+"""
+
+import argparse
 import os
-from ultralytics import YOLO
+import sys
+
 import cv2
+from ultralytics import YOLO
 
-# Use bag_image.png for testing
-image_name = "bag_image.png"
-print(f"Using test image: {image_name}")
+from inference_utils import DOWNLOAD_HINT, missing_file_message
 
-# Path to the best trained weights
-ptName = os.path.join("runs", "detect", "train", "weights", "best.pt")
-if not os.path.exists(ptName):
-    print(f"Warning: {ptName} not found. Please check the path to your trained weights.")
-    possible_paths = []
-    for root, dirs, files in os.walk("runs"):
-        for file in files:
-            if file == "best.pt":
-                possible_path = os.path.join(root, file)
-                possible_paths.append(possible_path)
-                print(f"Possible weight file found at: {possible_path}")
-    
-    if possible_paths:
-        ptName = possible_paths[0]
-        print(f"Using weight file: {ptName}")
-    else:
-        print("No weight files found. Please check your training output.")
+DEFAULT_WEIGHTS = os.path.join("trained_models", "unoptimized", "detect", "best.pt")
+OUTPUT_DIR = "res_img"
+CONFIDENCE_THRESHOLD = 0.5
 
-# Ensure res_img directory exists
-os.makedirs("res_img", exist_ok=True)
 
-# Load model and predict
-model = YOLO(ptName)
-image = cv2.imread(image_name)
-if image is None:
-    print(f"Failed to load image: {image_name}")
-    exit(1)
-    
-pred = model(image)
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description="Run the pallet and ground detection model on one image.")
+    parser.add_argument("image", help="image to run the model on")
+    parser.add_argument(
+        "--weights",
+        default=DEFAULT_WEIGHTS,
+        help=f"detection weights (default: {DEFAULT_WEIGHTS}); "
+        "for your own training run, e.g. runs/detect/train/weights/best.pt",
+    )
+    return parser.parse_args(argv)
 
-confidence_threshold = 0.5
-for p in pred:
-    for bbox in p.boxes.data.tolist():
-        x1, y1, x2, y2, score, class_id = bbox
-        x1 = int(x1)
-        y1 = int(y1)
-        x2 = int(x2)
-        y2 = int(y2)
-        class_id = int(class_id)
-        
-        # Different colors for different classes
-        if class_id == 0:  # Ground
-            color = (255, 0, 0)  # Blue
-        else:  # Pallet
-            color = (0, 255, 0)  # Green
-            
-        if score < confidence_threshold: continue
-        cv2.rectangle(image, (x1, y1), (x2, y2), color, 4)
-        class_name = "Ground" if class_id == 0 else "Pallet"
-        label = f'{class_name}: {score:.2f}'
-        cv2.putText(image, label, (x1, y1 - 3), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 255), 2)
-    
-    output_path = './res_img/detection_bag_image.png'
+
+def draw_detections(predictions, image):
+    """Draw boxes above the confidence threshold onto `image`."""
+    for p in predictions:
+        for bbox in p.boxes.data.tolist():
+            x1, y1, x2, y2, score, class_id = bbox
+            x1 = int(x1)
+            y1 = int(y1)
+            x2 = int(x2)
+            y2 = int(y2)
+            class_id = int(class_id)
+
+            # Different colors for different classes
+            if class_id == 0:  # Ground
+                color = (255, 0, 0)  # Blue
+            else:  # Pallet
+                color = (0, 255, 0)  # Green
+
+            if score < CONFIDENCE_THRESHOLD:
+                continue
+            cv2.rectangle(image, (x1, y1), (x2, y2), color, 4)
+            class_name = "Ground" if class_id == 0 else "Pallet"
+            label = f'{class_name}: {score:.2f}'
+            cv2.putText(image, label, (x1, y1 - 3), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 255), 2)
+
+
+def main(argv=None):
+    args = parse_args(argv)
+    problems = [
+        message
+        for message in (
+            missing_file_message(args.weights, "Detection weights", DOWNLOAD_HINT),
+            missing_file_message(args.image, "Image", "Pass the path of an image to run the model on."),
+        )
+        if message
+    ]
+    if problems:
+        sys.exit("\n".join(problems))
+
+    print(f"Using test image: {args.image}")
+    print(f"Using weight file: {args.weights}")
+    image = cv2.imread(args.image)
+    if image is None:
+        sys.exit(f"Failed to load image: {args.image}")
+
+    model = YOLO(args.weights)
+    draw_detections(model(image), image)
+
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
+    stem = os.path.splitext(os.path.basename(args.image))[0]
+    output_path = os.path.join(OUTPUT_DIR, f"detection_{stem}.png")
     cv2.imwrite(output_path, image)
     print(f"Result saved to: {output_path}")
+    print("Detection test complete!")
 
-# Skip validation step as we're only testing on one image
-print("Detection test complete!")
+
+if __name__ == "__main__":
+    main()
