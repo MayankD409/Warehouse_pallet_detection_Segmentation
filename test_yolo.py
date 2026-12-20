@@ -77,7 +77,7 @@ def main(argv=None):
     if image is None:
         sys.exit(f"Failed to load image: {args.image}")
 
-    model = YOLO(args.weights)
+    model = YOLO(args.weights, task="detect")  # an ONNX file may not record its task
     draw_detections(model(image), image)
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)

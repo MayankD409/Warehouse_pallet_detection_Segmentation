@@ -51,6 +51,29 @@ def test_missing_image_is_reported_by_name(script, tiny_weights, tmp_path):
     assert "Traceback" not in result.stderr
 
 
+def test_weights_are_loaded_with_their_task(frame, tmp_path, monkeypatch):
+    """--weights may name an ONNX file, which may not record whether it detects or segments."""
+    import test_yolo  # the scripts themselves; their main() guard makes them importable
+    import test_yolo_seg
+
+    loaded = []
+
+    def fake_yolo(path, task=None):
+        loaded.append((Path(path).name, task))
+        return lambda *args, **kwargs: []  # a model that finds nothing
+
+    for script in (test_yolo, test_yolo_seg):
+        monkeypatch.setattr(script, "YOLO", fake_yolo)
+    for name in ("detect.onnx", "segment.onnx"):
+        (tmp_path / name).write_bytes(b"onnx")
+    monkeypatch.chdir(tmp_path)
+
+    test_yolo.main([str(frame), "--weights", "detect.onnx"])
+    test_yolo_seg.main([str(frame), "--weights", "segment.onnx", "--detect-weights", "detect.onnx"])
+
+    assert loaded == [("detect.onnx", "detect"), ("segment.onnx", "segment"), ("detect.onnx", "detect")]
+
+
 @pytest.mark.parametrize(
     "script, output",
     [("test_yolo.py", "res_img/detection_frame.png"), ("test_yolo_seg.py", "seg_save/segmentation_frame.png")],

@@ -150,13 +150,13 @@ def main(argv=None):
         sys.exit(f"Failed to load image: {args.image}")
 
     print(f"Loading model from: {args.weights}")
-    model = YOLO(args.weights)
+    model = YOLO(args.weights, task="segment")  # an ONNX file may not record its task
     print(f"Using lower confidence threshold: {CONFIDENCE_THRESHOLD}")
 
     # Run detection model first to get ground regions
     if os.path.isfile(args.detect_weights):
         print(f"Using detection model to assist segmentation: {args.detect_weights}")
-        detection_results = YOLO(args.detect_weights)(image)
+        detection_results = YOLO(args.detect_weights, task="detect")(image)
     else:
         print(f"Detection model not found at {args.detect_weights}. Proceeding with only segmentation model.")
         detection_results = None
